@@ -322,6 +322,37 @@ mod tests {
     use tracing::level_filters::LevelFilter;
     use tracing_ext::capture_logs;
 
+    // === Security Tests for SecretKey ===
+
+    #[test]
+    fn secret_key_debug_output_is_redacted() {
+        let sk = SecretKey::new_random(&mut rand::thread_rng());
+        let debug_output = format!("{:?}", sk);
+
+        // Debug output should contain REDACTED marker
+        assert!(
+            debug_output.contains("[REDACTED]"),
+            "SecretKey Debug should show [REDACTED], got: {}",
+            debug_output
+        );
+
+        // Debug output should NOT contain raw scalar bytes
+        // The inner scalar's bytes should never appear in logs
+        assert!(
+            !debug_output.contains("Scalar"),
+            "SecretKey Debug should not expose Scalar type"
+        );
+    }
+
+    #[test]
+    fn secret_key_implements_drop_for_zeroization() {
+        // Compile-time verification that SecretKey implements Drop
+        fn assert_drop<T: Drop>() {}
+        assert_drop::<SecretKey>();
+    }
+
+    // === End Security Tests ===
+
     #[test]
     fn given_depth_0_should_meet_confirmation_target_one() {
         let script = ScriptStatus::Confirmed(Confirmed { depth: 0 });
