@@ -2,6 +2,21 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## CLOD Integration
+
+**CLOD Registered**: Yes - project 'monero-sys'
+
+```bash
+# Session management
+~/CLOD/clod.sh resume monero-sys              # Start session
+~/CLOD/clod.sh set-state monero-sys "status" "situation" "blockers" "next"
+
+# Memory capture
+~/CLOD/clod.sh decide monero-sys "decision" "rationale" "alternatives" "context"
+```
+
+See STATE.md for current project state.
+
 ## Build/Test Commands
 
 - Build: `cargo build`
