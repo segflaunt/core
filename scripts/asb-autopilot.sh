@@ -262,14 +262,27 @@ check_inventory() {
         fi
     fi
 
+    # === CHECK LOG FRESHNESS ===
+    # If ASB logs are stale, the data above is unreliable
+    local log_age_seconds
+    log_age_seconds=$(( $(date +%s) - $(stat -c %Y "$DATA_DIR/logs/swap-all.log" 2>/dev/null || echo 0) ))
+
+    if (( log_age_seconds > 600 )); then  # 10 minutes
+        log "WARNING: ASB logs are ${log_age_seconds}s old - ASB may have crashed"
+        if ! is_asb_running; then
+            alert "ASB is dead (logs stale ${log_age_seconds}s) - restarting via systemctl"
+            systemctl --user restart asb.service 2>/dev/null || true
+            sleep 10
+        fi
+        return 0  # Skip further checks until fresh data
+    fi
+
     # === NO INVENTORY = NO TRADING ===
+    # Note: We no longer kill ASB - systemd manages it. Just alert.
 
     if (( $(echo "$xmr < $MIN_SWAP_XMR" | bc -l) )); then
-        if is_asb_running; then
-            log "Insufficient XMR to trade ($xmr < $MIN_SWAP_XMR) - pausing ASB"
-            pkill -f "asb.*start" || true
-            alert "ASB paused - no inventory to sell. Rebalance to resume."
-        fi
+        log "Insufficient XMR to trade ($xmr < $MIN_SWAP_XMR)"
+        alert "Low inventory warning - only $xmr XMR available"
         return 0
     fi
 
@@ -277,10 +290,13 @@ check_inventory() {
 
     update_spread "$spread_needed"
 
-    # Ensure ASB is running if we have inventory
+    # Ensure ASB is running if we have inventory (via systemd)
     if ! is_asb_running; then
-        log "ASB not running but we have inventory - starting..."
-        nohup "$ASB_BIN" --config "$CONFIG" start >> "$DATA_DIR/asb.out" 2>&1 &
+        log "ASB not running but we have inventory - starting via systemctl..."
+        systemctl --user start asb.service 2>/dev/null || {
+            # Fallback to direct start if systemd not available
+            nohup "$ASB_BIN" --config "$CONFIG" start >> "$DATA_DIR/asb.out" 2>&1 &
+        }
         sleep 5
         is_asb_running && log "ASB started" || alert "ASB failed to start!"
     fi
